@@ -1,0 +1,48 @@
+# written by perception/noise_calibration.py — do not edit
+source: data/tracks/*/*.pkl (perception on rendered test clips)
+n_clips: 95
+forklift_bias_m:
+- -0.072
+- 0.022
+robust: true
+rms_for_reference:
+  person_rms_m: 0.4632025575973354
+  forklift_rms_m: 2.2874154219557865
+default:
+  pos_sigma_m: 0.1203
+  dropout: 0.0667
+  id_switch_per_s: 0.0265
+  ghost_per_min: 1.5218
+  fl_pos_sigma_m: 0.2615
+  load_flip: 0.1569
+by_cond:
+  bright|hivis:
+    pos_sigma_m: 0.1126
+    dropout: 0.0938
+    id_switch_per_s: 0.0591
+    ghost_per_min: 1.7725
+  bright|dark:
+    pos_sigma_m: 0.1306
+    dropout: 0.0142
+    id_switch_per_s: 0.0581
+    ghost_per_min: 1.4938
+  dim|hivis:
+    pos_sigma_m: 0.131
+    dropout: 0.1337
+    id_switch_per_s: 0.0067
+    ghost_per_min: 0.8086
+  dim|dark:
+    pos_sigma_m: 0.1241
+    dropout: 0.0461
+    id_switch_per_s: 0.0134
+    ghost_per_min: 1.6086
+  backlight|hivis:
+    pos_sigma_m: 0.1055
+    dropout: 0.0955
+    id_switch_per_s: 0.0191
+    ghost_per_min: 1.5277
+  backlight|dark:
+    pos_sigma_m: 0.1098
+    dropout: 0.0095
+    id_switch_per_s: 0.0128
+    ghost_per_min: 1.9133

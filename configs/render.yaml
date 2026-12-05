@@ -1,0 +1,67 @@
+# Render presets (owned by sim/blender + tools/render_queue.py).
+overscan: 1.10            # render wider than the output so barrel distortion never samples outside
+k1_range: [-0.05, -0.02]  # slight barrel: x_d = x_u (1 + k1 r_u^2), focal-normalised, principal point at centre
+vram_mib: {dataset: 1800, stills: 1800, hero: 2200, cycles: 2500}   # measured peaks 1477-1499 / 1703 / 1012 MiB + margin (logs/gpu_benchmark.json)
+presets:
+  dataset:
+    engine: BLENDER_EEVEE
+    width: 960
+    height: 540
+    fps: 10
+    taa_samples: 5        # cut from 8: benchmark 0.625 s/frame > 0.5 budget (logs/gpu_benchmark.json)
+    raytracing: false
+    fast_gi: true
+    motion_blur: false    # off: A/B on 20 frames 1.03-1.17 (on) vs 0.81 (off) s/frame under CPU contention
+    shutter: 0.5
+    haze: 0.0
+    jpeg_quality: [62, 78]
+    write_mp4: true
+  stills:
+    engine: BLENDER_EEVEE
+    width: 960
+    height: 540
+    fps: 10
+    taa_samples: 8
+    raytracing: false
+    fast_gi: true
+    motion_blur: false
+    haze: 0.0
+    jpeg_quality: [60, 85]
+    write_mp4: false
+  hero:
+    engine: BLENDER_EEVEE
+    width: 1280
+    height: 720
+    fps: 25
+    taa_samples: 16       # 32 -> 16 to fit 12 hero shots in the schedule (1.92 s/frame measured at 32)
+    raytracing: true
+    fast_gi: true
+    motion_blur: true
+    shutter: 0.5
+    haze: 0.004
+    volumetric_samples: 48
+    jpeg_quality: [88, 93]
+    write_mp4: true
+  cycles:
+    engine: CYCLES
+    device: CUDA          # OptiX broken on driver 535
+    denoiser: OPENIMAGEDENOISE
+    width: 1280
+    height: 720
+    fps: 25
+    samples: 48
+    adaptive_threshold: 0.05
+    motion_blur: true
+    shutter: 0.5
+    haze: 0.0
+    max_seconds: 4.0      # at most short shots
+    exposure_offset: -1.2
+    jpeg_quality: [90, 94]
+    write_mp4: true
+cctv:
+  vignette: [0.18, 0.32]
+  chroma_aberration_px: [0.4, 1.0]
+  noise_sigma: {bright: 2.0, dim: 5.0, backlight: 2.8}   # 8-bit units, scaled up in dark regions
+  blur_sigma_px: 0.55
+  bloom: {bright: 0.12, dim: 0.3, backlight: 0.25}
+  saturation: {bright: 0.8, dim: 0.75, backlight: 0.78}

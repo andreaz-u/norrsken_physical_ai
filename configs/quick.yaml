@@ -1,0 +1,8 @@
+# Overlay for `run_all.py --quick`: 10 scenarios, tiny budgets (smoke test of the whole chain)
+sim:
+  n_scenarios: 10
+eval:
+  bootstrap: 50
+render:
+  n_dataset_clips: 2
+  n_stills: 20

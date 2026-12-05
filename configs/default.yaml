@@ -1,0 +1,168 @@
+# Headstart: forklift Moving Zone. Every physical parameter that is an assumption is tagged "# ASSUMPTION"
+# with a source where one exists, and is listed in README.md ("Assumptions and sensitivity").
+# Units: metres, seconds, m/s, m/s^2, degrees. World frame: x east, y north, z up, floor z = 0.
+
+seed: 20261204
+paths:
+  scenarios: data/scenarios
+  renders: data/renders
+  tracks: data/tracks
+  outputs: outputs
+  logs: logs
+  assets_store: ~/headstart_assets
+
+sim:
+  hz: 10                       # sampler, evaluation and dataset-render rate
+  n_scenarios: 12000           # pool; train split must hold >= 5000 tracks
+  n_quick: 10
+  conflict_m: 0.5              # ASSUMPTION person-centre to forklift-footprint distance that counts as a conflict
+  moving_min_mps: 0.2          # forklift speed above which a proximity counts as a conflict
+  pre_s: 3.0                   # window starts this long before the first interesting moment
+  post_s: 2.0                  # window ends this long after t_event (or after the scenario's key moment)
+  families:                    # sampling weight per family (roughly balanced danger vs safe)
+    S1: 1.0
+    S2: 1.0
+    S3: 1.0
+    S4: 1.0
+    S5: 1.0
+    S6: 1.0
+    S7: 1.0
+    N1: 1.0
+    N2: 1.0
+    N3: 1.0
+    N4: 1.0
+    N5: 0.8
+    N6: 1.2
+
+world:
+  grid_m: 0.25                 # visibility / reachability grid
+  rack_height_m: [5.5, 7.5]    # ASSUMPTION loaded pallet racking, treated as opaque
+  rack_depth_m: 1.1            # ASSUMPTION single-deep rack row (EUR pallet 1.2 x 0.8 + flue)
+  stack_height_m: [1.2, 2.2]   # spec: staging pallet stack heights
+  stack_size_m: [1.0, 2.6]     # ASSUMPTION footprint side of a staging stack (1-2 pallets)
+  n_staging_stacks: [3, 6]
+  trailer: {length_m: 13.6, inner_w_m: 2.48, inner_h_m: 2.7}   # standard EU semi-trailer box
+  dock_door: {width_m: 3.0, height_m: 3.2}                      # ASSUMPTION
+  wet_floor_prob: 0.3
+  wet_brake_factor: [0.70, 0.85]  # ASSUMPTION braking decel multiplier on the wet patch near the dock door
+
+cameras:
+  width_px: 960
+  height_px: 540
+  sensor_width_mm: 6.4
+  focal_mm: [2.4, 3.2]         # wide CCTV lens (HFOV ~90-106 deg)
+  height_m: [3.0, 8.0]         # spec: camera height 3-8 m
+  base_sets: {AISLE: [cam_A, cam_X, cam_D], DOCK: [cam_A, cam_X, cam_D]}   # one building camera system; cam_X looks along the cross-aisle
+  candidates: [cam_2, cam_DF, cam_T]   # Stage 9 interventions
+
+forklift:
+  # Reference point = centre of the front (drive) axle; heading = direction the forks point.
+  body_front_m: 0.55           # ASSUMPTION front of carriage ahead of the front axle
+  body_rear_m: 1.85            # ASSUMPTION counterweight end behind the front axle (body ~2.4 m)
+  width_m: 1.2                 # ASSUMPTION spec "about 2.4 x 1.2 m plus forks"
+  fork_len_m: 1.15             # ASSUMPTION standard 1150 mm forks
+  load_len_m: 1.2              # EUR pallet carried long side along the forks
+  load_overhang_m: 0.1
+  load_width_m: 1.0
+  load_height_m: [1.0, 1.6]
+  height_m: 2.2                # overhead guard (line-of-sight box)
+  wheelbase_m: 1.5             # ASSUMPTION
+  path_radius_m: [1.8, 3.0]    # ASSUMPTION front-axle path radius in turns (outer turning radius ~1.8-2.5 m + body)
+  v_fwd_mps: [1.5, 3.5]        # ASSUMPTION spec "forward up to 3-4 m/s"; warehouses often limit to ~10 km/h
+  v_rev_mps: [1.0, 2.5]        # ASSUMPTION spec "reverse up to 2-3 m/s"
+  v_turn_mps: [0.8, 1.6]       # ASSUMPTION speed through a 90 deg turn
+  a_accel_mps2: [0.6, 1.2]     # ASSUMPTION
+  a_brake_empty_mps2: [1.5, 3.0]   # ASSUMPTION spec; cf. ISO 6292 brake performance for powered industrial trucks
+  load_brake_factor: [0.6, 0.8]    # ASSUMPTION loaded: deceleration reduced by 20-40 %
+  latency_s: [0.2, 0.5]        # ASSUMPTION camera -> cab-alert system latency
+  driver_reaction_s: [0.75, 1.5]   # ASSUMPTION perception-reaction time (Green 2000, "How long does it take to stop?")
+
+zone:                          # what the system assumes (it never sees the per-scenario truth)
+  t_react_s: 1.8               # ASSUMPTION worst case of the chain: latency 0.5 + alarm debounce 0.3 + driver 1.0
+  a_brake_mps2: 1.5            # ASSUMPTION worst case of the empty range (1.5-3.0 m/s^2)
+  load_factor: 0.6             # ASSUMPTION worst case of the loaded multiplier (0.6-0.8)
+  margin_m: [0.25, 0.5, 0.75, 1.0, 1.5]   # operating-point sweep for P (chosen on validation)
+  margin_default_m: 0.5
+  lateral_margin_m: 0.4        # ASSUMPTION side clearance added to the swept footprint
+  stop_margin_m: 0.5           # ASSUMPTION footprint margin when stopped (shrink)
+  stopped_mps: 0.15
+  max_len_m: 25.0
+  path_step_m: 0.25
+  fence:                       # strategy A: painted fence areas (static)
+    stop_radius_m: [1.0, 2.0, 3.0, 4.0]   # sweep: proximity STOP inside the fence
+    default_stop_radius_m: 3.0
+  fixed:                       # strategy B: constant-size moving zone
+    length_m: [1.5, 2.5, 3.5, 5.0, 7.0]   # sweep, metres ahead of the footprint in the travel direction
+    default_length_m: 3.5
+  slow_mps: 0.8                # ASSUMPTION slow-mode speed (spec 0.5-1 m/s)
+  v_walk_max_mps: 1.6          # ASSUMPTION brisk walking speed used for reachability
+  unseen_reach_max_m: 1.0      # ASSUMPTION V: unseen space within one step of the zone counts (farther: the person is seen first; E's job)
+  v_cap_grid_mps: [0.3, 0.5, 0.8, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 3.5]
+  lost_track_memory_s: 300.0   # ASSUMPTION a pocket where a track vanished stays possibly occupied for 5 min
+
+control:                       # false-alarm controls (each switchable for the ablation)
+  two_tier: true               # 1
+  ttc_gate: true               # 2
+  ttc_buffer_s: 0.5
+  path_aware: true             # 3
+  shrink_at_stop: true         # 4
+  debounce_frames: 3           # 5
+  clear_s: 2.0
+  hysteresis: 0.1              # exit threshold = enter threshold - hysteresis (E probability)
+  track_min_age_frames: 3      # 6
+  track_min_conf: 0.35
+  occluder_edge_m: 1.5         # 6: young tracks within this distance of an occluder edge are trusted
+  fusion: true                 # 7
+  fusion_gate_m: 1.0
+  verified_empty: true         # 8: unseen space only counts if a person could have walked into it unseen
+  operating_fa_per_h: 2.0      # 9 ASSUMPTION false-alarm budget used to pick every strategy's operating point
+
+person:
+  speed_mps: [0.9, 1.7]        # ASSUMPTION walking speed
+  radius_m: 0.25
+  probe_heights_m: [0.15, 0.9, 1.3, 1.65]
+  visible_frac: 0.5            # visible when >= half the probe points are in view and unoccluded
+  step_back_m: 0.7
+  near_miss_gap_m: [0.4, 0.9]  # render endings only: closest gap, never contact
+
+predict:
+  horizon_s: 3.0
+  threshold: [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+  default_threshold: 0.6
+  n_train_min: 5000
+  lgbm: {n_estimators: 600, learning_rate: 0.05, num_leaves: 31, min_child_samples: 40, subsample: 0.8,
+         colsample_bytree: 0.8, early_stopping_rounds: 50}
+
+noise:                          # default (before calibration on renders); replaced by noise_calibrated.yaml
+  pos_sigma_m: 0.15
+  vel_smooth_frames: 3
+  dropout: 0.08
+  id_switch_per_s: 0.05
+  fl_pos_sigma_m: 0.2
+  fl_heading_sigma_deg: 6.0
+  load_flip: 0.05
+  latency_frames: 1
+
+driver:                         # Stage 7 driver-in-the-loop model
+  p_comply_base: 0.9            # ASSUMPTION probability the driver obeys an amber SLOW with no false alarms
+  fatigue_fa_half: 6.0          # ASSUMPTION false alarms/hour at which compliance halves (alarm fatigue)
+  fatigue_floor: 0.2            # ASSUMPTION compliance never falls below this
+  ideal_reaction_s: 1.0
+  sensitivity_reaction_s: [0.75, 1.0, 1.5]
+  a_slow_mps2: 1.0              # ASSUMPTION comfortable deceleration to the slow / capped speed
+
+productivity:
+  manoeuvres_per_shift: 120     # ASSUMPTION forklift manoeuvres per 8 h shift
+
+eval:
+  bootstrap: 1000
+  alarm_min_frames: 3
+  alarm_clear_s: 2.0
+  splits: {train: 0.6, val: 0.15, test: 0.25}
+  ood_light: [dim, backlight]   # train in bright light, test on night shift and backlight
+
+render:
+  dataset: {w: 960, h: 540, fps: 10, engine: EEVEE}
+  hero: {w: 1280, h: 720, fps: 25, engine: EEVEE}
+  n_dataset_clips: 240
+  n_stills: 2500
