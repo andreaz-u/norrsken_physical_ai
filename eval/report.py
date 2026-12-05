@@ -1,4 +1,4 @@
-"""Writes README.md from the template below + outputs/*.json + outputs/numbers.json (no hand-typed numbers).
+"""Writes outputs/report.md (all result tables, for reference; README.md is written by hand) from eval/README_template.md + outputs/*.json + outputs/numbers.json (no hand-typed numbers).
 
     python -m eval.report
 """
@@ -204,8 +204,8 @@ def main():
            .replace("{{RESULTS}}", results_md()).replace("{{ASSUMPTIONS}}", assumptions_md())
            .replace("{{REPO}}", links.get("repo", REPO_URL))
            .replace("{{VIDEO}}", "[submission/demo_video.mp4](submission/demo_video.mp4)"))
-    p("README.md").write_text(txt)
-    print("README.md written")
+    p("outputs/report.md").write_text(txt)
+    print("outputs/report.md written (README.md is written by hand)")
 
 
 if __name__ == "__main__":

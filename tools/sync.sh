@@ -11,21 +11,18 @@ push() {
   rsync -az --delete-after \
     --exclude '.venv' --exclude 'secrets/' --exclude '.git/' --exclude '__pycache__/' --exclude 'data/' --exclude 'outputs/' \
     --exclude 'logs/' --exclude 'submission/' --exclude '.done/' --exclude 'assets/' --exclude 'models/' \
-    --exclude 'configs/noise_calibrated.yaml' --exclude 'README.md' --exclude 'runs/' --exclude 'video/vo/' \
+    --exclude 'configs/noise_calibrated.yaml' --exclude 'runs/' --exclude 'video/vo/' \
     --exclude 'docs/media/' --exclude 'docs/index.html' --exclude 'docs/tests/glance/' --exclude 'docs/tests/reaction/' \
     --exclude 'deck/visuals/' --exclude 'deck/submission/' --exclude 'deck/content.json' \
     --exclude 'video/vo_script.md' --exclude 'video/RECORD_VO.md' --exclude 'video/demo_edit.blend' \
     --exclude 'deck/node_modules/' \
     "$HERE/" "$HOST:$REMOTE/"
-  # README is rewritten by eval/report.py on the server: only push if the laptop copy is newer
-  rsync -azu "$HERE/README.md" "$HOST:$REMOTE/README.md" 2>/dev/null || true
 }
 pull() {
   for d in data outputs logs submission .done assets models; do
     rsync -azuL "$HOST:$REMOTE/$d/" "$HERE/$d/" 2>/dev/null || true
   done
   rsync -azu "$HOST:$REMOTE/configs/noise_calibrated.yaml" "$HERE/configs/" 2>/dev/null || true
-  rsync -azu "$HOST:$REMOTE/README.md" "$HERE/" 2>/dev/null || true
   for d in video/vo docs/media docs/tests/glance docs/tests/reaction deck/visuals; do
     mkdir -p "$HERE/$d"; rsync -azu "$HOST:$REMOTE/$d/" "$HERE/$d/" 2>/dev/null || true
   done
