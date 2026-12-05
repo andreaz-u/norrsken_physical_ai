@@ -92,7 +92,7 @@ def tradeoff():
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     ax.set_xlabel("false alarms per hour of operation (log scale)")
     ax.set_ylabel("median warning lead time (s)")
-    ax.set_title("SIMULATED · Warning lead vs false alarms (validation sweep, ring = operating point)", fontsize=12)
+    ax.set_title("SIMULATED: Warning lead vs false alarms (validation sweep, ring = operating point)", fontsize=12)
     style_ax(ax)
     fig.tight_layout()
     save(fig, "tradeoff")
@@ -128,7 +128,7 @@ def outcome_chart(driver="realistic"):
               ncol=3, fontsize=10, labelcolor=C["paper"])
     drv = {"ideal": "ideal driver", "realistic": "realistic driver (reaction, compliance, alarm fatigue)",
            "limiter": "realistic driver + speed limiter"}[driver]
-    ax.set_title(f"SIMULATED · Outcome of every near miss, {drv}", fontsize=12, pad=34)
+    ax.set_title(f"SIMULATED: Outcome of every near miss, {drv}", fontsize=12, pad=34)
     style_ax(ax)
     fig.subplots_adjust(left=0.26)
     fig.tight_layout()
@@ -149,7 +149,7 @@ def productivity_chart():
         ax.text(-0.5, k, SHORT[s], ha="right", va="center", color=C["paper"] if s in ("A", "C", "Cp") else C["muted"], fontsize=10.5)
     ax.set_yticks([])
     ax.set_xlabel("share of time in SLOW or STOP on safe runs (N2–N6, closed loop)")
-    ax.set_title("SIMULATED · Time the forklift spends slowed when nobody is at risk", fontsize=12)
+    ax.set_title("SIMULATED: Time the forklift spends slowed when nobody is at risk", fontsize=12)
     style_ax(ax)
     fig.subplots_adjust(left=0.2)
     fig.tight_layout()
@@ -170,12 +170,12 @@ def zone_length():
     ax.text(m * 0.98, m * 0.93, "zone = true stopping distance", color=C["muted"], ha="right", fontsize=9)
     q = J("zone_quality_gt.json")
     if q:
-        ax.text(0.02, 0.97, f"median |error|  P {q['P']['len_err_median_abs']:.2f} m · B {q['B']['len_err_median_abs']:.2f} m",
+        ax.text(0.02, 0.97, f"median |error|  P {q['P']['len_err_median_abs']:.2f} m, B {q['B']['len_err_median_abs']:.2f} m",
                 transform=ax.transAxes, va="top", color=C["paper"], fontsize=10)
     ax.set_xlabel("true stopping distance (m)")
     ax.set_ylabel("zone length ahead of the forklift (m)")
     ax.legend(loc="lower right", labelcolor=C["paper"], markerscale=4)
-    ax.set_title("SIMULATED · Zone length vs the true stopping distance", fontsize=12)
+    ax.set_title("SIMULATED: Zone length vs the true stopping distance", fontsize=12)
     style_ax(ax)
     fig.tight_layout()
     save(fig, "zone_length")
@@ -203,7 +203,7 @@ def v_result():
         ax.grid(axis="y", alpha=0.25)
     h, l = axs[0].get_legend_handles_labels()
     fig.legend(h, l, labelcolor=C["paper"], fontsize=10, loc="upper center", bbox_to_anchor=(0.5, 0.93), ncol=2)
-    fig.suptitle("SIMULATED · Step-outs from unseen space: physics zone vs + visibility (test scenarios)", fontsize=12)
+    fig.suptitle("SIMULATED: Step-outs from unseen space: physics zone vs + visibility (test scenarios)", fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.86))
     save(fig, "v_result")
 
@@ -225,7 +225,7 @@ def hunter_chart():
     ax.set_yticklabels([r[0] for r in rows], color=C["paper"])
     ax.invert_yaxis()
     ax.set_xlabel(f"failures (warning later than required) per 1,000 evaluations, budget {rows[0][2]:,} each")
-    ax.set_title("SIMULATED · Blind-spot hunter: failures found, before and after retraining", fontsize=12)
+    ax.set_title("SIMULATED: Blind-spot hunter: failures found, before and after retraining", fontsize=12)
     style_ax(ax)
     fig.tight_layout()
     save(fig, "hunter_chart")
@@ -251,7 +251,7 @@ def fa_by_cause():
     ax.invert_yaxis()
     ax.set_xlabel("alarm episodes on safe test runs")
     ax.legend(labelcolor=C["paper"], loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=10)
-    ax.set_title("SIMULATED · False alarms by cause", fontsize=12, pad=30)
+    ax.set_title("SIMULATED: False alarms by cause", fontsize=12, pad=30)
     style_ax(ax)
     fig.tight_layout()
     save(fig, "fa_by_cause")

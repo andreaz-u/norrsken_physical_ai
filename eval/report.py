@@ -73,7 +73,8 @@ def results_md():
         L.append("\nP is sized for the worst case of the stated ranges (reaction 1.8 s, 1.5 m/s² × 0.6 loaded), so it is "
                  "deliberately longer than the true stopping distance; what matters is that it follows it. With perception-noise "
                  "tracks see `outputs/zone_quality_noisy.json` (forklift speed estimation is the weak point).")
-        L.append(f"\nShrink when stopped (P): {zq.get('shrink_correct_P')} of stopped frames show footprint + margin.")
+        sc = zq.get("shrink_correct_P")
+        L.append(f"\nShrink when stopped (P): {100 * sc:.0f} % of stopped frames show footprint + margin." if isinstance(sc, (int, float)) else "")
     v = r.get("v_result")
     if v:
         L += ["", "### Knows what it can't see: step-outs from unseen space (S1, S5, S7)", "",
@@ -97,13 +98,85 @@ def results_md():
         b, a = cam["results"]["base"], cam["results"]["base+cam_2"]
         L += ["", f"Second camera (Cam-2 above the rack-end corner, AISLE test scenarios, n={cam['n']}): C median lead "
                   f"{b['C']['median_lead']:.2f} s → {a['C']['median_lead']:.2f} s, false alarms {b['C']['fa_per_h']:.1f} → {a['C']['fa_per_h']:.1f} /h."]
-    for name, f in (("Detector", "outputs/detector_finetune.json"), ("Perception on renders", "outputs/perception_report.json"),
-                    ("Hunter vs C", "outputs/hunt_C_hunt.json"), ("Random search vs C", "outputs/hunt_C_random.json"),
-                    ("Fresh hunter vs C+", "outputs/hunt_Cp_hunt.json"), ("Interventions", "outputs/interventions.json")):
+    return "\n".join(L)
+
+
+def glance_md():
+    """Headline comparison, Headstart (C) vs the fixed fence (A), straight from the result files."""
+    r, o = J("outputs/results.json"), J("outputs/outcomes.json")
+    if not r or not o:
+        return PEND
+    T, R = r["test"]["noisy"], o["results"]
+    c, a = R["C"], R["A"]
+    n = c["ideal"]["n"]
+    sl = lambda x: 100 * x.get("realistic", x["ideal"]).get("productivity", x["ideal"].get("productivity", {})).get("slow_share", float("nan"))
+    rows = [("Near misses prevented, ideal driver", f"{c['ideal']['prevented']} of {n:,}", f"{a['ideal']['prevented']} of {n:,}"),
+            ("Near misses prevented, realistic driver (alarm fatigue)", f"{c['realistic']['prevented']}", f"{a['realistic']['prevented']}"),
+            ("Near misses prevented, with a speed limiter", f"{c['limiter']['prevented']}", f"{a['limiter']['prevented']}"),
+            ("Median warning lead time", f"{T['C']['median_lead']:.1f} s", f"{T['A']['median_lead']:.1f} s"),
+            ("Time slowed down on safe runs", f"{sl(c):.0f} %", f"{sl(a):.0f} %"),
+            ("False alarms per hour of operation", f"{T['C']['fa_per_h']:.1f}", f"{T['A']['fa_per_h']:.1f}"),
+            ("**Stops per 100 safe runs (the cost)**", f"**{T['C']['stops_per_100']:.1f}**", f"**{T['A']['stops_per_100']:.1f}**")]
+    return "\n".join(["| | Headstart | Fixed fence |", "|---|---|---|"] + [f"| {k} | {x} | {y} |" for k, x, y in rows])
+
+
+def honest_md():
+    N = J("outputs/numbers.json") or {}
+    hs = N.get("honesty_switch", {})
+    if hs.get("triggered"):
+        return ("**The honest read.** Headstart prevents nearly twice as many near misses and keeps the forklift slowed less "
+                "of the time, but it brings the forklift to a stop more than twice as often on runs where nobody was at risk. "
+                "That is a trade-off, not a clean win, and cutting those stops is the main thing to improve next.")
+    return "**The honest read.** " + N.get("sentences", {}).get("headline", PEND)
+
+
+def hunt_md():
+    rows = [("Blind-spot hunter (MAP-Elites) vs Headstart", "outputs/hunt_C_hunt.json"),
+            ("Random search vs Headstart", "outputs/hunt_C_random.json"),
+            ("Fresh hunter vs Headstart retrained on the hunter's finds (C+)", "outputs/hunt_Cp_hunt.json")]
+    L = ["| Search | Late warnings found per 1,000 evaluations | Budget |", "|---|---|---|"]
+    for name, f in rows:
         d = J(f)
         if d:
-            keep = {k: v for k, v in d.items() if not isinstance(v, (list, dict)) or k in ("kinds",)}
-            L.append(f"\n**{name}** (`{f}`): " + ", ".join(f"{k}={fmt(v) if isinstance(v, float) else v}" for k, v in list(keep.items())[:12]))
+            L.append(f"| {name} | {d['failures_per_1000_budget']:.0f} | {d['budget']:,} |")
+    return "\n".join(L)
+
+
+def site_md():
+    I = J("outputs/interventions.json")
+    if not I:
+        return PEND
+    o = I["options"]
+    L = [f"Closed loop, ideal driver, {I['n']} test near misses, Headstart C{'+' if I.get('strategy') == 'Cp' else ''}:", "",
+         "| Fix | Near misses prevented | Change | Floor where no warning can come in time |", "|---|---|---|---|"]
+    order = ["baseline"] + sorted((k for k in o if k != "baseline"), key=lambda k: -o[k]["extra_prevented"])
+    for k in order:
+        v = o[k]
+        um = v.get("unwarnable_m2")
+        change = "" if k == "baseline" else f"{v['extra_prevented']:+d}"
+        area = "" if um is None else f"{um:.0f} m²"
+        L.append(f"| {v.get('label', k)} | {v['prevented']} | {change} | {area} |")
+    best = max((k for k in o if k != "baseline"), key=lambda k: o[k]["extra_prevented"])
+    if o[best]["extra_prevented"] <= 0:
+        L += ["", "No tested fix prevented more near misses. Moving the staging stacks shrinks the floor where no warning can come "
+                  "in time, but with less unseen floor the visibility layer slows the forklift less, so fewer near misses are prevented."]
+    return "\n".join(L)
+
+
+def perception_md():
+    d, q = J("outputs/detector_finetune.json"), J("outputs/perception_report.json")
+    L = ["| Measure | Value |", "|---|---|"]
+    if d:
+        L += [f"| Detector mAP50 / mAP50-95 (held-out cameras and scenarios) | {d['map50']:.2f} / {d['map50_95']:.2f} |",
+              f"| Detector mAP50, dim light | {d['dim_light_map50']:.2f} |",
+              f"| Training / validation images | {d['n_train']:,} / {d['n_val'] + d.get('n_val_dim', 0):,} |"]
+    if q:
+        L += [f"| Person recall when visible | {q['person_recall_when_visible']:.2f} |",
+              f"| Person position error, median | {q['person_pos_err_median_m']:.2f} m |",
+              f"| Ghost tracks | {q['ghost_tracks_per_min']:.2f} per minute |",
+              f"| Forklift detected / position error, median | {100 * q['forklift_detect_rate']:.0f} % / {q['forklift_err_median_m']:.2f} m |",
+              f"| Load (pallet on forks) read correctly | {100 * q['load_accuracy']:.0f} % |",
+              f"| Rendered test clips | {q['n_clips']} |"]
     return "\n".join(L)
 
 
@@ -114,7 +187,7 @@ def assumptions_md():
     for ln in lines:
         if ln and not ln.startswith(" ") and ln.endswith(":"):
             sec = ln[:-1]
-        if "# ASSUMPTION" in ln:
+        if "# ASSUMPTION" in ln and not ln.lstrip().startswith("#"):
             k, _, rest = ln.strip().partition(":")
             val, _, note = rest.partition("#")
             out.append(f"| {sec}.{k} | {val.strip()} | {note.replace('ASSUMPTION', '').strip()} |")
@@ -126,10 +199,11 @@ def main():
     N = J("outputs/numbers.json") or {"sentences": {}}
     S = N.get("sentences", {})
     links = J("submission/links.json") or {}
-    txt = (tpl.replace("{{HEADLINE}}", S.get("headline", PEND)).replace("{{PRODUCTIVITY}}", S.get("productivity", PEND))
+    txt = (tpl.replace("{{GLANCE}}", glance_md()).replace("{{HONEST}}", honest_md()).replace("{{HUNT}}", hunt_md())
+           .replace("{{SITE}}", site_md()).replace("{{PERCEPTION}}", perception_md())
            .replace("{{RESULTS}}", results_md()).replace("{{ASSUMPTIONS}}", assumptions_md())
            .replace("{{REPO}}", links.get("repo", REPO_URL))
-           .replace("{{VIDEO}}", "`submission/demo_video.mp4`"))
+           .replace("{{VIDEO}}", "[submission/demo_video.mp4](submission/demo_video.mp4)"))
     p("README.md").write_text(txt)
     print("README.md written")
 

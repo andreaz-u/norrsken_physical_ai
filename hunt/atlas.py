@@ -107,7 +107,7 @@ def build(tag="C_hunt"):
             a2.set_facecolor(C["panel"])
         a2.set_xticks([]), a2.set_yticks([])
         a2.set_title(f"{k + 1}. {s['cause']}", fontsize=8.5, color=C["paper"], wrap=True, loc="left")
-    fig.suptitle("SIMULATED · Failure atlas: where Headstart warns too late, and why", fontsize=16, color=C["paper"])
+    fig.suptitle("SIMULATED: Failure atlas: where Headstart warns too late, and why", fontsize=16, color=C["paper"])
     fig.savefig(p("outputs/atlas.png"), dpi=110)
     fig.savefig(p("outputs/atlas.svg"))
     print("outputs/atlas.png")

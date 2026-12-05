@@ -1,33 +1,100 @@
-# HEADSTART: a danger zone that moves with the machine
+# Headstart
 
-![Headstart live zone (SIMULATED)](docs/media/readme_zone.gif)
+**A forklift danger zone that moves with the machine, drawn from the cameras a warehouse already has.**
 
-**A safety zone that moves with the forklift, knows what it can't see, and makes the warehouse both safer and faster, proven in simulation.**
-Norrsken Fixathon Gothenburg 2026, Physical AI track, Danger Zone Alternative B "The Moving Zone", Team 4.
+![Headstart live zone over a simulated CCTV view](docs/media/readme_zone.gif)
 
-- Demo video: `submission/demo_video.mp4`
-- Code: https://github.com/andreaz-u/norrsken_physical_ai
-- Of 1200 simulated near misses, a fixed fence prevents 390 and Headstart prevents 747; unnecessary stops per 100 manoeuvres: Headstart 22.7, a fixed fence 9.7. This is a trade-off, not a clean win (S_C > 1.5 x S_0).
-- On safe runs, the forklift spends 20 % of its time in slow mode with Headstart, vs 36 % behind a fixed fence.
+Norrsken Fixathon Gothenburg 2026, Physical AI track, Danger Zone Alternative B "The Moving Zone". Team 4.
 
-All footage and results are **SIMULATED** (a Blender warehouse built from the same floor plan as the simulator) unless marked **REAL**.
-Concept visuals (cab display, floor projection) are marked **CONCEPT**.
+Demo video: [submission/demo_video.mp4](submission/demo_video.mp4) (57 s, with voiceover)
 
-## Method
+> Everything here is a **simulation study**. All footage and results are **SIMULATED** (a Blender warehouse built from the same floor plan as the simulator) unless marked **REAL**. Concept visuals, such as the cab display, are marked **CONCEPT**.
 
-Fixed cameras in the building do all the seeing; one edge computer builds the zone and decides **STOP / SLOW / FULL**; a small receiver in the forklift cab turns that into an amber light and short beep (slow) or a red light and continuous beep (stop), with an optional speed limiter. Manned forklifts only.
+## The problem
 
-1. **Perception.** YOLO11 fine-tuned on our renders (forklift, pallet, person), ByteTrack, feet / forklift ground points projected to metres with the known camera matrices; multi-camera fusion in the floor plane.
-2. **Machine state.** Speed, heading, yaw rate and travel direction from the forklift track; **load from video** (a pallet box overlapping the forks for several frames).
-3. **Moving zone P.** The forklift footprint swept along its current path for `v·t_react + v²/(2·a_brake(load)) + margin`, bent with the current turn. The reference point is the front (drive) axle, so the counterweight's **tail swing** on a rear-steer forklift is inside the zone by geometry. Grows when loaded, collapses to footprint + margin when stopped. Path-aware: only the travel direction counts.
-4. **Visibility-aware zone V ("knows what it can't see").** A 2.5-D line-of-sight map of the floor for the camera set (racks, stacks, trailer, the forklift and its load occlude). Unseen floor counts only if a person could have walked into it unseen (connected to the open warehouse or a personnel door, or where a track was lost): the **verified-empty** rule. If such space lies in the zone or one step beside it, the forklift is capped to the speed at which it could stop before it.
-5. **Entry predictor E.** LightGBM, P(person enters the true stopping envelope within 3 s), trained on ≥ 5,000 simulated tracks with calibrated perception noise, bright light only (night shift and backlight held out).
-6. **Control.** STOP for a person inside the zone; SLOW for a person entering (with a time-to-collision gate) or unseen space in/next to the zone; debounce and hysteresis; young / low-confidence tracks ignored except at occluder edges. Every alert carries a why-chip from SHAP.
-7. **Evaluation.** Strategies A (fixed fence), B (fixed-size moving zone), P, P+V, P+E, C = P+V+E and C+ (retrained on the hunter's failures) on identical scenarios. Each strategy's parameter is chosen on validation with the same rule (best median lead at ≤ 2 false alarms per hour of operation). Closed loop: the system's commands act on the forklift through a driver model (reaction time, compliance, alarm fatigue, optional speed limiter). A MAP-Elites **blind-spot hunter** searches the sampler's own parameter space for late warnings; a **danger map** ranks camera / mirror / layout fixes.
+Forklifts and people share aisles, docks and trailers. The space a forklift needs to stop changes every second with its speed, load and turning, yet warehouse safety zones are painted lines and fixed fences. People also step out from behind racks and pallet stacks, where neither a camera nor the driver can see them in time. In Great Britain, nearly a quarter of deaths involving vehicles at work happen while reversing ([HSE](https://www.hse.gov.uk/workplacetransport/information/reversing.htm)).
 
-Scenario families: S1 blind corner, S2 speed, S3 tail swing, S4 load, S5 reversing out of the trailer with a load, S6 trailer interior, S7 hidden worker; N1 stopped forklift, N2 walkway, N3 crossing ahead, N4 crossing behind, N5 no people, N6 worker far from the path inside the fenced area.
+## What Headstart does
 
-## Results
+- **Sees** the forklift and every person through the building's fixed cameras, and places them on the floor plan in metres.
+- **Sizes** a live zone around the forklift from its real stopping distance: it grows with speed and load, covers the tail swing in turns, and shrinks to the footprint when the forklift stops.
+- **Knows what it can't see.** Floor that no camera covers, and that someone could have walked into unseen, counts as possibly occupied. Near a blind corner the forklift slows before anyone appears.
+- **Predicts** who is about to step into the zone in the next 3 seconds, and explains every alert ("emerging from blind spot", "tail swing").
+- **Warns** the driver through a small receiver in the cab: amber light and short beep to slow down, red light and continuous beep to stop. An optional speed limiter can act on the same signal. Manned forklifts only.
+
+## Results at a glance
+
+Headstart compared with a fixed safety fence on the same simulated test scenarios:
+
+| | Headstart | Fixed fence |
+|---|---|---|
+| Near misses prevented, ideal driver | 747 of 1,200 | 390 of 1,200 |
+| Near misses prevented, realistic driver (alarm fatigue) | 496 | 214 |
+| Near misses prevented, with a speed limiter | 877 | 466 |
+| Median warning lead time | 2.8 s | 1.4 s |
+| Time slowed down on safe runs | 20 % | 36 % |
+| False alarms per hour of operation | 8.3 | 9.3 |
+| **Stops per 100 safe runs (the cost)** | **22.7** | **9.7** |
+
+**The honest read.** Headstart prevents nearly twice as many near misses and keeps the forklift slowed less of the time, but it brings the forklift to a stop more than twice as often on runs where nobody was at risk. That is a trade-off, not a clean win, and cutting those stops is the main thing to improve next.
+
+![Outcome of every simulated near miss, realistic driver](submission/charts/outcome_chart.png)
+
+## How it works
+
+1. **Perception.** YOLO11, fine-tuned on our renders, detects forklifts, pallets and people. ByteTrack follows them, and feet and forklift ground points are projected to floor metres with the known camera matrices. Several cameras are fused on the floor plane.
+2. **Machine state.** Speed, heading, turn rate and travel direction come from the forklift track. Whether it is loaded is read from video: a pallet overlapping the forks for several frames.
+3. **Moving zone (P).** The forklift footprint is swept along its current path for `v t_react + v² / (2 a_brake(load)) + margin`, bent with the current turn. The reference point is the front (drive) axle, so the counterweight's tail swing on a rear-steer forklift is inside the zone by geometry. Only the direction of travel counts.
+4. **Visibility layer (V).** A 2.5-D line-of-sight map of the floor for the camera set; racks, stacks, the trailer, the forklift and its load all block the view. Unseen floor counts only if a person could have walked into it unseen (the verified-empty rule). If such floor lies in or right beside the zone, the forklift is capped to a speed at which it could stop before it.
+5. **Entry predictor (E).** A LightGBM model gives the probability that a person enters the true stopping envelope within 3 s. It is trained on simulated tracks with calibrated perception noise.
+6. **Control.** STOP for a person inside the zone. SLOW for a person about to enter, or for unseen floor in or beside the zone. Debounce and hysteresis keep it steady, and every alert carries a reason from SHAP.
+7. **Evaluation.** Seven strategies run on identical scenarios: A fixed fence, B fixed-size moving zone, P, P+V, P+E, C = P+V+E (Headstart) and C+ (retrained on the hunter's finds). Each one's setting is chosen on validation with the same rule. In closed loop, the system's commands act on the forklift through a driver model with reaction time, compliance and alarm fatigue.
+
+The simulator covers 13 scenario families: blind corner, speed, tail swing, load, reversing out of a trailer with a load, trailer interior and hidden worker (near misses), and stopped forklift, walkway, crossing ahead, crossing behind, no people and worker far from the path (safe runs).
+
+## Stress-testing it
+
+**Blind-spot hunter.** A MAP-Elites search explores the simulator's own parameter space for cases where Headstart warns too late. It finds about three times as many failures as random search. We retrained the predictor on what it found (C+), but a fresh hunter still finds as many failures, so retraining alone does not close these blind spots:
+
+| Search | Late warnings found per 1,000 evaluations | Budget |
+|---|---|---|
+| Blind-spot hunter (MAP-Elites) vs Headstart | 701 | 6,000 |
+| Random search vs Headstart | 229 | 6,000 |
+| Fresh hunter vs Headstart retrained on the hunter's finds (C+) | 711 | 6,000 |
+
+**Danger map and site fixes.** For each spot on the floor, the danger map shows whether a hidden person could still be warned in time. We then tested a camera, a mirror and a layout change against it:
+
+Closed loop, ideal driver, 800 test near misses, Headstart C+:
+
+| Fix | Near misses prevented | Change | Floor where no warning can come in time |
+|---|---|---|---|
+| Current cameras | 514 |  | 46 m² |
+| Convex mirror at the intersection (driver only) | 514 | +0 | 46 m² |
+| Cam-2 above the rack-end corner | 508 | -6 | 46 m² |
+| Camera on the dock-door frame | 495 | -19 | 44 m² |
+| Staging stacks moved 1.5 m back | 491 | -23 | 37 m² |
+| Camera inside the trailer | 468 | -46 | 44 m² |
+
+No tested fix prevented more near misses. Moving the staging stacks shrinks the floor where no warning can come in time, but with less unseen floor the visibility layer slows the forklift less, so fewer near misses are prevented.
+
+## Perception on the renders
+
+| Measure | Value |
+|---|---|
+| Detector mAP50 / mAP50-95 (held-out cameras and scenarios) | 0.78 / 0.56 |
+| Detector mAP50, dim light | 0.78 |
+| Training / validation images | 856 / 288 |
+| Person recall when visible | 0.93 |
+| Person position error, median | 0.21 m |
+| Ghost tracks | 1.52 per minute |
+| Forklift detected / position error, median | 99 % / 0.34 m |
+| Load (pallet on forks) read correctly | 84 % |
+| Rendered test clips | 95 |
+
+## Detailed results
+
+<details>
+<summary>All strategies: warnings, false alarms, closed-loop outcomes, zone quality, ablations</summary>
 
 ### Warnings and false alarms (test scenarios, perception-noise tracks; ground-truth tracks in brackets)
 
@@ -64,7 +131,7 @@ Driver-reaction sensitivity (ideal driver, prevented): A: 0.75 s → 421, 1.0 s 
 
 P is sized for the worst case of the stated ranges (reaction 1.8 s, 1.5 m/s² × 0.6 loaded), so it is deliberately longer than the true stopping distance; what matters is that it follows it. With perception-noise tracks see `outputs/zone_quality_noisy.json` (forklift speed estimation is the weak point).
 
-Shrink when stopped (P): 1.0 of stopped frames show footprint + margin.
+Shrink when stopped (P): 100 % of stopped frames show footprint + margin.
 
 ### Knows what it can't see: step-outs from unseen space (S1, S5, S7)
 
@@ -93,27 +160,15 @@ False-alarm episodes by cause (safe test runs): **A** worker far from path 440, 
 
 Second camera (Cam-2 above the rack-end corner, AISLE test scenarios, n=1316): C median lead 5.90 s → 5.80 s, false alarms 16.6 → 16.2 /h.
 
-**Detector** (`outputs/detector_finetune.json`): map50=0.78, map50_95=0.56, dim_light_map50=0.78, n_train=856, n_val=220, n_val_dim=68, base=yolo11m.pt, imgsz=640, epochs=40, batch=12, train_s=1206.60, val_definition=held-out scenarios (TRAIN split, disjoint from rendered test clips) shot only from held-out cameras cam_X + cam_DF; all lights
+Charts: `submission/charts/` (outcomes, trade-off, time slowed, zone length, visibility, hunter, false alarms by cause, danger map, failure atlas).
 
-**Perception on renders** (`outputs/perception_report.json`): n_clips=95, detector=headstart_fl@640, person_recall_when_visible=0.93, person_pos_err_median_m=0.21, person_pos_sigma_m=0.46, id_switch_per_s=0.03, ghost_tracks_per_min=1.52, forklift_detect_rate=0.99, forklift_err_median_m=0.34, forklift_sigma_m=2.29, load_accuracy=0.84
+</details>
 
-**Hunter vs C** (`outputs/hunt_C_hunt.json`): tag=C_hunt, mode=mapelites, strategy=C, model=entry_E, seed=202, budget=6000, n_valid=5209, n_failures=4207, failures_per_1000=807.64, failures_per_1000_budget=701.17, archive_cells=36, archive_failure_cells=29
-
-**Random search vs C** (`outputs/hunt_C_random.json`): tag=C_random, mode=random, strategy=C, model=entry_E, seed=101, budget=6000, n_valid=3159, n_failures=1375, failures_per_1000=435.26, failures_per_1000_budget=229.17, archive_cells=44, archive_failure_cells=27
-
-**Fresh hunter vs C+** (`outputs/hunt_Cp_hunt.json`): tag=Cp_hunt, mode=mapelites, strategy=Cp, model=entry_Cp, seed=303, budget=6000, n_valid=5245, n_failures=4266, failures_per_1000=813.35, failures_per_1000_budget=711.00, archive_cells=39, archive_failure_cells=25
-
-**Interventions** (`outputs/interventions.json`): strategy=Cp, n=800, best_option=mirror
-
-Charts: `outputs/outcome_chart.png`, `outputs/productivity_chart.png`, `outputs/tradeoff.png`, `outputs/v_result.png`, `outputs/zone_length.png`, `outputs/hunter_chart.png`, `outputs/fa_by_cause.png`, `outputs/danger_map.png`, `outputs/reasons_summary.png` (copies in `submission/charts/`).
-
-## Assumptions and sensitivity
-
-Every assumption lives in `configs/default.yaml` tagged `# ASSUMPTION`:
+<details>
+<summary>Assumptions (every one is tagged <code># ASSUMPTION</code> in <code>configs/default.yaml</code>)</summary>
 
 | Parameter | Value | Note |
 |---|---|---|
-| .# Headstart | forklift Moving Zone. Every physical parameter that is an assumption is tagged " | " |
 | sim.conflict_m | 0.5 | person-centre to forklift-footprint distance that counts as a conflict |
 | world.rack_height_m | [5.5, 7.5] | loaded pallet racking, treated as opaque |
 | world.rack_depth_m | 1.1 | single-deep rack row (EUR pallet 1.2 x 0.8 + flue) |
@@ -150,33 +205,44 @@ Every assumption lives in `configs/default.yaml` tagged `# ASSUMPTION`:
 | predict.a_slow_mps2 | 1.0 | comfortable deceleration to the slow / capped speed |
 | productivity.manoeuvres_per_shift | 120 | forklift manoeuvres per 8 h shift |
 
-Sensitivity runs: driver reaction 0.75 / 1.0 / 1.5 s (outcomes), each false-alarm control switched off (ablation), ground-truth vs perception-noise tracks, second camera. "False alarms per hour" = false-alarm episodes per safe manoeuvre × 15 manoeuvres per hour (120 per 8-hour shift, ASSUMPTION); the raw per-scenario-hour rate is in `outputs/results.json` (`fa_per_h_raw`).
+Sensitivity runs: driver reaction 0.75, 1.0 and 1.5 s; each false-alarm control switched off; ground-truth vs perception-noise tracks; a second camera. "False alarms per hour" means false-alarm episodes per safe manoeuvre times 15 manoeuvres per hour (120 per 8-hour shift, an assumption); the raw per-scenario-hour rate is in `outputs/results.json` (`fa_per_h_raw`).
 
-## What this shows and what it doesn't
+</details>
 
-- **Shows (in simulation):** a zone sized by physics follows the true stopping distance more closely than a fixed-size zone; knowing where the cameras cannot see buys time before a hidden person appears; where an extra camera, a mirror or a layout change helps most.
-- **Doesn't show:** performance on real CCTV in a real warehouse; real forklift braking or real drivers (the driver model is an assumption, and the reaction test measures reaction to a screen, not a cab); anything the renders do not contain (glare, crowds, forklift types other than a counterbalance truck).
-- Our own real footage (R1) only checks speed estimation and draws the zone on real video around a walking / cycling stand-in. **No real machines were filmed near people.**
+## What this shows, and what it doesn't
 
-## Limitations of the hunter
+**Shows, in simulation:** a zone sized by physics follows the true stopping distance, which a fixed-size zone cannot (see zone quality under detailed results); knowing where the cameras cannot see buys warning time before a hidden person appears; and the danger map shows where no warning can come in time.
 
-The blind-spot hunter only finds failures our simulator can express: within the sampler's parameter ranges, with our camera geometry and our noise model. A clean hunter result is not evidence of safety in a real warehouse.
+**Doesn't show:** performance on real CCTV in a real warehouse; real forklift braking or real drivers (the driver model is an assumption); anything the renders do not contain, such as glare, crowds or forklift types other than a counterbalance truck. The hunter only finds failures our simulator can express, so a clean hunter result is not evidence of safety in a real warehouse. No real machines were filmed near people.
 
-## Inspiration and how we differ
+## Inspiration
 
-Inspired by NVIDIA Halos "outside-in safety" use cases (fixed cameras around an autonomous forklift loading a trailer; zoning for mobile robots at blind corners). Headstart is our own system for **manned** forklifts: the zone moves with the forklift and is sized by its speed, direction, tail swing and load; it triggers on people inside, about to enter, or possibly hidden in unseen space; it slows only when the forklift's own path is at risk, and we measure the time spent in slow mode; it is evaluated by measurement (near misses prevented vs unnecessary stops, an adversarial hunter, a camera-placement fix), not by inspection.
+Inspired by NVIDIA Halos "outside-in safety" use cases: fixed cameras around an autonomous forklift loading a trailer, and zoning for mobile robots at blind corners. Headstart is our own system for **manned** forklifts. Its zone moves with the forklift and is sized by its speed, direction, tail swing and load. It reacts to people inside, about to enter, or possibly hidden in unseen floor, and it is judged by measurement: near misses prevented against unnecessary stops, an adversarial hunter, and site fixes.
 
 ## Reproduce
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt      # + Blender 4.2+ on PATH, ffmpeg
-python tools/fetch_assets.py                                           # CC0 / OFL assets
-python run_all.py --quick                                              # 10 scenarios, every stage
-python run_all.py                                                      # full run (GPU for render / fine-tune / perception / video)
+python -m venv .venv && .venv/bin/pip install -r requirements.txt   # plus Blender 5 and ffmpeg on PATH
+python tools/fetch_assets.py                                        # CC0 / OFL assets
+python run_all.py --quick                                           # 10 scenarios through every stage
+python run_all.py                                                   # full run (GPU for render, fine-tune, perception, video)
 ```
 
-Stages: `env → sample → world → render → finetune → perceive → state → zones → train → evaluate → outcomes → hunt → site → explain → viz → video → numbers → package` (resumable, `.done` markers keyed by config hash). Human steps: recording the voiceover, real test footage, and the glance and reaction tests.
+Stages: `env → sample → world → render → finetune → perceive → state → zones → train → evaluate → outcomes → hunt → site → explain → viz → video → numbers → package`. They are resumable, with `.done` markers keyed by the config hash. Steps that need a person: recording the voiceover, real test footage, and the glance and reaction tests.
 
-## Credits
+| Folder | What is in it |
+|---|---|
+| `sim/` | scenario sampler, forklift kinematics, camera visibility, Blender warehouse |
+| `perception/` | detector fine-tuning, tracking, ground-plane projection, noise calibration |
+| `zone/` | fixed fence, fixed-size zone, physics zone, visibility zone, control logic |
+| `predict/` | entry predictor (LightGBM) and SHAP explanations |
+| `eval/` | evaluation runner, metrics, closed-loop outcomes, headline numbers, this README |
+| `hunt/` | MAP-Elites blind-spot hunter, retraining, failure atlas |
+| `site/` | danger map and site interventions |
+| `viz/`, `video/` | overlays, charts, hero shots, demo video and voiceover |
+| `configs/` | `default.yaml` with every assumption tagged |
+| `submission/` | demo video, hero clips, charts, result files |
 
-See `ASSETS.md`. Ultralytics YOLO (AGPL-3.0, hence this repository's AGPL-3.0 licence), MPFB 2 (GPL; generated characters CC0), Poly Haven (CC0), Inter / JetBrains Mono / Oswald (OFL), Piper TTS with the LJSpeech voice (public-domain dataset) when the voiceover is synthetic. Statistics: HSE, Workplace transport: reversing.
+## Credits and licence
+
+Licensed under AGPL-3.0, because the detector builds on Ultralytics YOLO (AGPL-3.0). Third-party assets and their licences are listed in `ASSETS.md`: MPFB 2 (GPL; generated characters CC0), Poly Haven (CC0), Inter, JetBrains Mono and Oswald (OFL), and Piper TTS with the LJSpeech voice (public-domain dataset) for the synthetic voiceover. Statistic: HSE, Workplace transport: reversing.
